@@ -164,9 +164,19 @@ await tick();
 ok(w.localStorage.getItem('taghvim-exams')?.includes('مرور فصل‌های یک و دو'), 'exam description is saved to local storage');
 ok(JSON.parse(w.localStorage.getItem('taghvim-exams')).pop()?.level === 'hard',
   'the chosen exam difficulty is saved');
-ok(query(w, '.exam-description').some((node) => node.textContent === 'مرور فصل‌های یک و دو'), 'saved exam description appears on its card');
+ok(!text(w).includes('مرور فصل‌های یک و دو') && !w.document.querySelector('.exam-description'),
+  'saved exam description is hidden outside the exam card');
 ok(!w.document.querySelector('.modal'), 'submitting the exam closes the dialog');
 ok(w.document.body.style.overflow !== 'hidden', 'scroll lock is released again');
+const savedBiologyCard = query(w, '.exam-card').find((card) => card.textContent.includes('زیست'));
+click(w, savedBiologyCard);
+await tick();
+ok(!!w.document.querySelector('.exam-detail-modal'), 'clicking an exam card opens its detail popup');
+ok(w.document.querySelector('.exam-detail-description')?.textContent === 'مرور فصل‌های یک و دو',
+  'the exam detail popup displays the saved description');
+press(w, 'Escape');
+await tick();
+ok(!w.document.querySelector('.exam-detail-modal'), 'pressing Escape closes the exam detail popup');
 
 /* ---------- 4. settings + appearance + data tools ---------- */
 console.log('\nScenario 4: settings, appearance and data tools');
@@ -517,41 +527,62 @@ click(w, query(w, '.datepicker-months button')[0]);
 await tick();
 ok(query(w, '.datepicker-cell:not(.empty)').length >= 28, 'picking a month returns to the day grid');
 
-/* ---------- 11. exam topics ---------- */
-console.log('\nScenario 11: exam topics (checklist inside the exam card)');
+/* ---------- 11. exam description popup (no topics, hidden on card) ---------- */
+console.log('\nScenario 11: exam description popup (no topics, hidden on card)');
 w = await boot({
-  'taghvim-exams': JSON.stringify([{
-    id: 'e1',
-    name: 'زیست',
-    date: futureIso(9),
-    description: 'فصل سلول',
-    topics: [{ id: 't1', title: 'فصل ۱', done: false }, { id: 't2', title: 'فصل ۲', done: true }],
-  }]),
+  'taghvim-exams': JSON.stringify([
+    {
+      id: 'e1',
+      name: 'زیست',
+      date: futureIso(9),
+      description: 'فصل سلول و تقسیم میتوز',
+      topics: [{ id: 't1', title: 'فصل ۱', done: false }],
+    },
+    {
+      id: 'e2',
+      name: 'ادبیات',
+      date: futureIso(12),
+      description: '',
+    },
+  ]),
 });
 click(w, findButton(w, 'امتحان‌ها', 'nav button'));
 await tick();
-ok(text(w).includes('مباحث امتحان'), 'every exam card offers a topics checklist');
-ok(text(w).includes('۱ از ۲'), 'the card shows how many topics are ready');
-ok(query(w, '.topic-item').length === 0, 'topics stay collapsed until opened');
-click(w, w.document.querySelector('.topics-toggle'));
+ok(!text(w).includes('مباحث امتحان') && !w.document.querySelector('.topics-toggle') && !w.document.querySelector('.exam-topics'),
+  'exam topics UI is completely removed from exam cards');
+ok(!text(w).includes('فصل سلول و تقسیم میتوز') && !w.document.querySelector('.exam-description'),
+  'exam description is not displayed outside on the exam card');
+const bioCard = query(w, '.exam-card').find((card) => card.textContent.includes('زیست'));
+const litCard = query(w, '.exam-card').find((card) => card.textContent.includes('ادبیات'));
+click(w, bioCard.querySelector('.exam-more'));
 await tick();
-ok(query(w, '.topic-item').length === 2, 'opening the checklist lists the topics');
-ok(query(w, '.topic-item.done').length === 1, 'the topic that is already done is marked');
-click(w, w.document.querySelector('.topic-item .topic-check'));
+ok(!!w.document.querySelector('.exam-menu') && !w.document.querySelector('.exam-detail-modal'),
+  'clicking the options button opens the menu without opening the popup');
+click(w, bioCard);
 await tick();
-ok(JSON.parse(w.localStorage.getItem('taghvim-exams')).find((exam) => exam.name === 'زیست').topics
-  .filter((topic) => topic.done).length === 2, 'ticking a topic is saved immediately');
-const topicInput = w.document.querySelector('.exam-topics .task-add input');
-type(w, topicInput, 'فصل ۳');
-w.document.querySelector('.exam-topics .task-add')?.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+ok(!!w.document.querySelector('.exam-detail-modal'), 'clicking the exam card opens the description popup');
+ok(w.document.activeElement === w.document.querySelector('.exam-detail-modal'),
+  'opening the exam popup focuses the dialog container (never raises mobile keyboard)');
+ok(w.document.querySelector('.exam-detail-description')?.textContent === 'فصل سلول و تقسیم میتوز',
+  'the popup reveals the exam description');
+click(w, findButton(w, 'ویرایش', '.exam-detail-modal button'));
 await tick();
-ok(query(w, '.topic-item').length === 3, 'a new topic can be added inside the exam card');
-type(w, w.document.querySelector('.search-box input'), 'فصل ۳');
+ok(!w.document.querySelector('.exam-detail-modal') && w.document.querySelector('.modal textarea')?.value === 'فصل سلول و تقسیم میتوز',
+  'editing from inside the popup opens the exam form with the current description');
+click(w, w.document.querySelector('.modal .close-button'));
 await tick();
-ok(query(w, '.exam-card').length === 1, 'topics are searchable like everything else');
+click(w, litCard);
+await tick();
+ok(!!w.document.querySelector('.exam-detail-empty'), 'an exam without description shows a clean empty state in the popup');
+click(w, w.document.querySelector('.exam-detail-modal .close-button'));
+await tick();
+ok(!w.document.querySelector('.exam-detail-modal'), 'closing the popup removes the dialog');
+type(w, w.document.querySelector('.search-box input'), 'میتوز');
+await tick();
+ok(query(w, '.exam-card').length === 1 && !text(w).includes('فصل سلول و تقسیم میتوز'),
+  'hidden exam descriptions remain searchable while staying hidden on the card');
 click(w, w.document.querySelector('.search-clear'));
 await tick();
-ok(query(w, '.exam-topics .topic-item').length === 3, 'the checklist keeps every topic after searching');
 
 /* ---------- 12. exam difficulty + alert thresholds ---------- */
 console.log('\nScenario 12: exam difficulty colours and the exam-near theme');

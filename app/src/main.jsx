@@ -10,7 +10,6 @@ import {
   CalendarPlus,
   Check,
   CheckCircle2,
-  ChevronDown,
   ClipboardList,
   Clock3,
   Copy,
@@ -20,7 +19,6 @@ import {
   GripVertical,
   Keyboard,
   Languages,
-  ListChecks,
   Monitor,
   Zap,
   Moon,
@@ -82,18 +80,6 @@ function normalizeTask(raw) {
     sticker: normalizeSticker(raw.sticker),
     // "done" stores the week it was completed in, so it resets automatically every week.
     done: typeof raw.done === 'string' ? raw.done : '',
-  };
-}
-
-/* Exam topics are a plain checklist: unlike sub-tasks they never reset by themselves. */
-function normalizeTopic(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const title = String(raw.title ?? raw.name ?? '').trim();
-  if (!title) return null;
-  return {
-    id: raw.id ? String(raw.id) : uid(),
-    title: title.slice(0, 80),
-    done: raw.done === true || raw.done === 'true',
   };
 }
 
@@ -170,7 +156,6 @@ function normalizeExam(raw) {
     date,
     level: normalizeExamLevel(raw.level),
     description: String(raw.description ?? raw.desc ?? '').trim().slice(0, 500),
-    topics: Array.isArray(raw.topics) ? raw.topics.map(normalizeTopic).filter(Boolean).slice(0, 60) : [],
   };
 }
 
@@ -437,11 +422,8 @@ function buildIcs(exams, t) {
     const start = exam.date.replace(/-/g, '');
     const end = parseLocalDate(exam.date);
     end.setDate(end.getDate() + 1);
-    /* The topic checklist and difficulty travel inside the description, so nothing is lost. */
+    /* Exam notes and difficulty travel inside the description, so nothing is lost. */
     const notes = [exam.description, `${t('examLevel.label')}: ${t(`examLevel.${normalizeExamLevel(exam.level)}`)}`];
-    if (exam.topics.length) {
-      notes.push(exam.topics.map((topic) => `${topic.done ? '[x]' : '[ ]'} ${topic.title}`).join('\n'));
-    }
     lines.push(
       'BEGIN:VEVENT',
       `UID:${exam.id}@taghvim`,
@@ -1094,65 +1076,64 @@ function PlanTasks({ plan, thisWeek, onToggle, onAdd, onRemove, onStickerChange,
   );
 }
 
-/* Checklist of the topics that belong to one exam — lives inside the exam card. */
-function ExamTopics({ exam, onToggle, onAdd, onRemove, t }) {
-  const [draft, setDraft] = useState('');
-  const canAdd = draft.trim().length > 0 && exam.topics.length < 60;
+/* Popup dialog showing an exam's description when the user clicks its card. */
+function ExamDetailModal({ exam, now, onClose, onEdit, t, format }) {
+  const dialogRef = useDialog(onClose);
+  const level = normalizeExamLevel(exam.level);
+  const alert = examAlertLevel(exam, now);
 
   return (
-    <div className="exam-topics">
-      {exam.topics.length > 0 && (
-        <ul className="topic-list">
-          {exam.topics.map((topic) => (
-            <li key={topic.id} className={`topic-item ${topic.done ? 'done' : ''}`}>
-              <button
-                className="plan-check topic-check"
-                type="button"
-                aria-pressed={topic.done}
-                aria-label={t(topic.done ? 'topics.markUndone' : 'topics.markDone', { title: topic.title })}
-                title={topic.done ? t('topics.undoTitle') : t('topics.doneTitle')}
-                onClick={() => onToggle(exam.id, topic.id)}
-              >
-                {topic.done && <Check size={11} strokeWidth={3.4} />}
-              </button>
-              <span className="topic-title">{topic.title}</span>
-              <button
-                className="topic-delete"
-                type="button"
-                aria-label={t('topics.remove', { title: topic.title })}
-                onClick={() => onRemove(exam.id, topic.id)}
-              >
-                <X size={12} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="task-add"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!canAdd) return;
-          onAdd(exam.id, draft.trim());
-          setDraft('');
-        }}
+    <div className="overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section
+        className={`modal exam-detail-modal level-${level}`}
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="exam-detail-title"
+        tabIndex={-1}
       >
-        <input
-          value={draft}
-          maxLength={80}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          enterKeyHint="done"
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder={exam.topics.length ? t('topics.addPlaceholder') : t('topics.firstPlaceholder')}
-          aria-label={t('topics.addTo', { name: exam.name })}
-        />
-        <button type="submit" disabled={!canAdd} aria-label={t('topics.add')}>
-          <Plus size={14} />
-        </button>
-      </form>
+        <div className="modal-head">
+          <div>
+            <span className="eyebrow">{t('examDetail.eyebrow')}</span>
+            <h2 id="exam-detail-title">{exam.name}</h2>
+          </div>
+          <button className="close-button" type="button" onClick={onClose} aria-label={t('action.close')}>
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="exam-detail-meta">
+          <span className="exam-detail-date">
+            <CalendarDays size={15} />
+            {format.longDate(parseLocalDate(exam.date))}
+          </span>
+          <span className={`remaining level-${level} ${alert ? `alert-${alert}` : ''}`}>
+            <Clock3 size={14} />
+            {remainingLabel(exam, now, t, format)}
+          </span>
+          <span className={`level-badge exam-detail-level level-${level}`}>
+            <i aria-hidden="true" />
+            {t(`examLevel.${level}`)}
+          </span>
+        </div>
+
+        <div className="exam-detail-body">
+          <span className="exam-detail-label">{t('examDetail.description')}</span>
+          {exam.description ? (
+            <p className="exam-detail-description">{exam.description}</p>
+          ) : (
+            <p className="exam-detail-empty">{t('examDetail.empty')}</p>
+          )}
+        </div>
+
+        <div className="modal-actions">
+          <button className="button secondary" type="button" onClick={onClose}>{t('action.close')}</button>
+          <button className="button primary" type="button" onClick={onEdit}>
+            <Edit3 size={16} />
+            {exam.description ? t('action.edit') : t('examDetail.addDescription')}
+          </button>
+        </div>
+      </section>
     </div>
   );
 }
@@ -1187,7 +1168,7 @@ function App() {
   const [modal, setModal] = useState(null);
   const [menu, setMenu] = useState(null);
   const [expandedPlan, setExpandedPlan] = useState(null);
-  const [expandedExam, setExpandedExam] = useState(null);
+  const [viewingExamId, setViewingExamId] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState(loadTheme);
   const [fontScale, setFontScale] = useState(loadFontScale);
@@ -1350,13 +1331,18 @@ function App() {
     .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date)), [exams, now]);
 
   const visibleUpcoming = useMemo(
-    () => upcoming.filter((exam) => matchesQuery(exam.name, exam.description, ...exam.topics.map((topic) => topic.title))),
+    () => upcoming.filter((exam) => matchesQuery(exam.name, exam.description)),
     [upcoming, matchesQuery],
   );
   const visiblePast = useMemo(
-    () => past.filter((exam) => matchesQuery(exam.name, exam.description, ...exam.topics.map((topic) => topic.title))),
+    () => past.filter((exam) => matchesQuery(exam.name, exam.description)),
     [past, matchesQuery],
   );
+  const viewingExam = useMemo(
+    () => exams.find((exam) => exam.id === viewingExamId) || null,
+    [exams, viewingExamId],
+  );
+  const closeExamDetail = useCallback(() => setViewingExamId(null), []);
 
   const activeDays = useMemo(
     () => new Set(plans.map((plan) => Number(plan.day)).filter((day) => day >= 0 && day <= 6)).size,
@@ -1644,7 +1630,7 @@ function App() {
         if (event.key === 'Escape') event.target.blur?.();
         return;
       }
-      if (modal || settingsOpen) return;
+      if (modal || settingsOpen || viewingExam) return;
       if (event.key === '/') {
         event.preventDefault();
         searchRef.current?.focus();
@@ -1659,7 +1645,7 @@ function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [modal, settingsOpen, openNew, switchTab]);
+  }, [modal, settingsOpen, viewingExam, openNew, switchTab]);
 
   function savePlan(data) {
     const editing = Boolean(data.id);
@@ -1686,7 +1672,7 @@ function App() {
     const exam = normalizeExam(data);
     if (!exam) return;
     setExams((items) => (editing
-      ? items.map((item) => (item.id === data.id ? { ...exam, id: item.id, topics: item.topics } : item))
+      ? items.map((item) => (item.id === data.id ? { ...exam, id: item.id } : item))
       : [...items, exam]));
     setModal(null);
     setSelectedDay(dayIndex(new Date()));
@@ -1726,36 +1712,6 @@ function App() {
   function removeTask(planId, taskId) {
     setPlans((items) => items.map((plan) => (
       plan.id !== planId ? plan : { ...plan, tasks: plan.tasks.filter((task) => task.id !== taskId) }
-    )));
-  }
-
-  /* ---------- exam topics ---------- */
-  function addTopic(examId, title) {
-    const text = String(title || '').trim().slice(0, 80);
-    if (!text) return;
-    setExams((items) => items.map((exam) => (
-      exam.id !== examId || exam.topics.length >= 60
-        ? exam
-        : { ...exam, topics: [...exam.topics, { id: uid(), title: text, done: false }] }
-    )));
-  }
-
-  function toggleTopic(examId, topicId) {
-    setExams((items) => items.map((exam) => (
-      exam.id !== examId
-        ? exam
-        : {
-          ...exam,
-          topics: exam.topics.map((topic) => (
-            topic.id === topicId ? { ...topic, done: !topic.done } : topic
-          )),
-        }
-    )));
-  }
-
-  function removeTopic(examId, topicId) {
-    setExams((items) => items.map((exam) => (
-      exam.id !== examId ? exam : { ...exam, topics: exam.topics.filter((topic) => topic.id !== topicId) }
     )));
   }
 
@@ -1872,7 +1828,6 @@ function App() {
       setExams((items) => [...items, ...addedExams.map((exam) => ({
         ...exam,
         id: uid(),
-        topics: exam.topics.map((topic) => ({ ...topic, id: uid() })),
       }))]);
       setSettingsOpen(false);
       notify(
@@ -2220,14 +2175,14 @@ function App() {
 
             <div className="exam-list">
               {visibleUpcoming.map((exam) => {
-                const distance = daysUntil(exam.date, now);
                 const level = normalizeExamLevel(exam.level);
                 const alert = examAlertLevel(exam, now);
-                const doneTopics = exam.topics.filter((topic) => topic.done).length;
-                const topicPercent = exam.topics.length ? Math.round((doneTopics / exam.topics.length) * 100) : 0;
-                const topicsOpen = expandedExam === exam.id;
                 return (
-                  <article className={`exam-card level-${level} ${alert ? `exam-alert-card alert-${alert}` : ''}`} key={exam.id}>
+                  <article
+                    className={`exam-card level-${level} ${alert ? `exam-alert-card alert-${alert}` : ''}`}
+                    key={exam.id}
+                    onClick={() => { setMenu(null); setViewingExamId(exam.id); }}
+                  >
                     <span className={`level-badge level-${level}`} title={t(`examLevel.${level}.hint`)}>
                       <i aria-hidden="true" />
                       {t(`examLevel.${level}`)}
@@ -2238,45 +2193,31 @@ function App() {
                     </div>
                     <div className="exam-info">
                       <div className="exam-title-row">
-                        <h3>{exam.name}</h3>
+                        <h3>
+                          <button
+                            type="button"
+                            className="exam-open"
+                            aria-haspopup="dialog"
+                            aria-label={t('exam.openDetails', { name: exam.name })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setMenu(null);
+                              setViewingExamId(exam.id);
+                            }}
+                          >
+                            {exam.name}
+                          </button>
+                        </h3>
                         <span className={`remaining level-${level} ${alert ? `alert-${alert}` : ''}`} title={t(`examLevel.${level}.hint`)}>
                           <Clock3 size={14} />{remainingLabel(exam, now, t, format)}
                         </span>
                       </div>
                       <small>{format.longDate(parseLocalDate(exam.date))}</small>
                       <small className="exam-level-hint"><i aria-hidden="true" />{t(`examLevel.${level}.hint`)}</small>
-                      {exam.description && <p className="exam-description">{exam.description}</p>}
-
-                      <div className="exam-topics-block">
-                        <button
-                          type="button"
-                          className="topics-toggle"
-                          aria-expanded={topicsOpen}
-                          onClick={() => setExpandedExam(topicsOpen ? null : exam.id)}
-                        >
-                          <ListChecks size={15} />
-                          <span>{t('topics.toggle')}</span>
-                          {exam.topics.length > 0 && (
-                            <b className="topics-count">{t('topics.progress', { done: format.num(doneTopics), total: format.num(exam.topics.length) })}</b>
-                          )}
-                          <ChevronDown size={14} className={topicsOpen ? 'rotated' : ''} />
-                        </button>
-                        {exam.topics.length > 0 && (
-                          <div className="topics-track"><i style={{ width: `${topicPercent}%` }} /></div>
-                        )}
-                        {topicsOpen && (
-                          <ExamTopics
-                            t={t}
-                            exam={exam}
-                            onToggle={toggleTopic}
-                            onAdd={addTopic}
-                            onRemove={removeTopic}
-                          />
-                        )}
-                      </div>
                     </div>
                     <button
                       className="more-button exam-more"
+                      type="button"
                       aria-label={t('exam.options', { name: exam.name })}
                       aria-haspopup="menu"
                       aria-expanded={menu === exam.id}
@@ -2301,22 +2242,33 @@ function App() {
                 <summary>{t('exams.past')} <span>{format.num(visiblePast.length)}</span></summary>
                 <div className="past-list">
                   {visiblePast.map((exam) => (
-                    <div className="past-row" key={exam.id}>
+                    <div
+                      className="past-row"
+                      key={exam.id}
+                      onClick={() => { setMenu(null); setViewingExamId(exam.id); }}
+                    >
                       <CheckCircle2 size={19} />
                       <div>
-                        <b>{exam.name}</b>
+                        <button
+                          type="button"
+                          className="past-open"
+                          aria-haspopup="dialog"
+                          aria-label={t('exam.openDetails', { name: exam.name })}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setMenu(null);
+                            setViewingExamId(exam.id);
+                          }}
+                        >
+                          {exam.name}
+                        </button>
                         <span>{format.longDate(parseLocalDate(exam.date))}</span>
-                        {exam.description && <small className="past-description">{exam.description}</small>}
-                        {exam.topics.length > 0 && (
-                          <small className="past-topics">
-                            <ListChecks size={12} /> {t('topics.progress', {
-                              done: format.num(exam.topics.filter((topic) => topic.done).length),
-                              total: format.num(exam.topics.length),
-                            })}
-                          </small>
-                        )}
                       </div>
-                      <button onClick={() => removeExam(exam.id)} aria-label={t('exam.remove', { name: exam.name })}><Trash2 size={17} /></button>
+                      <button
+                        type="button"
+                        onClick={(event) => { event.stopPropagation(); removeExam(exam.id); }}
+                        aria-label={t('exam.remove', { name: exam.name })}
+                      ><Trash2 size={17} /></button>
                     </div>
                   ))}
                 </div>
@@ -2338,6 +2290,20 @@ function App() {
         </button>
       </nav>
 
+      {viewingExam && (
+        <ExamDetailModal
+          t={t}
+          format={format}
+          exam={viewingExam}
+          now={now}
+          onClose={closeExamDetail}
+          onEdit={() => {
+            const target = viewingExam;
+            setViewingExamId(null);
+            setModal({ ...target, type: 'exam' });
+          }}
+        />
+      )}
       {modal && <Modal t={t} format={format} data={modal} onClose={closeModal} onPlan={savePlan} onExam={saveExam} />}
       {settingsOpen && (
         <SettingsPanel

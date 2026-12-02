@@ -984,6 +984,24 @@ main {
 
 .exam-card {
   padding-top: 26px;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.exam-card:hover {
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--line));
+}
+
+.exam-card.level-easy:hover {
+  border-color: color-mix(in srgb, var(--easy) 45%, var(--line));
+}
+
+.exam-card.level-medium:hover {
+  border-color: color-mix(in srgb, var(--medium) 45%, var(--line));
+}
+
+.exam-card.level-hard:hover {
+  border-color: color-mix(in srgb, var(--hard) 45%, var(--line));
 }
 
 .exam-card.exam-alert-card.alert-critical {
@@ -1052,6 +1070,21 @@ main {
   white-space: nowrap;
 }
 
+.exam-open {
+  max-width: 100%;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  background: transparent;
+  border-radius: 6px;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .remaining {
   display: flex;
   align-items: center;
@@ -1082,17 +1115,6 @@ main {
   font-size: 0.625rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.exam-info .exam-description {
-  max-width: none;
-  margin: 7px 0 0;
-  overflow: visible;
-  color: var(--text-soft);
-  font-size: 0.6875rem;
-  line-height: 1.8;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 .exam-info > small {
@@ -1249,19 +1271,34 @@ main {
   align-items: center;
   gap: 10px;
   padding: 8px 6px;
+  cursor: pointer;
   color: var(--success);
   border-top: 1px solid var(--line);
+  transition: background 140ms ease;
+}
+
+.past-row:hover {
+  background: var(--surface-soft);
 }
 
 .past-row > div {
+  min-width: 0;
   flex: 1;
   display: grid;
+  justify-items: start;
   gap: 2px;
 }
 
-.past-row b {
+.past-row .past-open {
+  max-width: 100%;
+  padding: 0;
   color: var(--text);
+  background: transparent;
+  border-radius: 6px;
   font-size: 0.6875rem;
+  font-weight: 700;
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 
 .past-row span {
@@ -1269,25 +1306,18 @@ main {
   font-size: 0.5625rem;
 }
 
-.past-row .past-description {
-  color: var(--text-soft);
-  font-size: 0.625rem;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.past-row button {
+.past-row > button {
   width: 36px;
   height: 36px;
   display: grid;
   place-items: center;
+  flex: 0 0 auto;
   color: var(--muted);
   background: transparent;
   border-radius: 9px;
 }
 
-.past-row button:hover {
+.past-row > button:hover {
   color: var(--danger);
   background: var(--danger-soft);
 }
@@ -3819,139 +3849,69 @@ body.plan-dragging * {
 }
 
 /* ==========================================================================
-   exam topics
+   exam detail popup
    ========================================================================== */
-.exam-card {
-  --plan-color: var(--brand);
-}
-
-.exam-topics-block {
-  display: grid;
-  gap: 6px;
-  margin-top: 9px;
-}
-
-.topics-toggle {
-  width: fit-content;
-  max-width: 100%;
+.exam-detail-meta {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.exam-detail-date {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
+  padding: 5px 10px;
   color: var(--text-soft);
   background: var(--surface-soft);
   border: 1px solid var(--line);
   border-radius: 9px;
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.exam-detail-modal .exam-detail-level {
+  position: static;
+}
+
+.exam-detail-body {
+  margin-top: 16px;
+}
+
+.exam-detail-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text);
+  font-size: 0.6875rem;
   font-weight: 800;
 }
 
-.topics-toggle:hover {
-  color: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
-}
-
-.topics-toggle > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.topics-count {
-  flex: 0 0 auto;
-  color: var(--brand);
-  font-size: 0.5625rem;
-}
-
-.topics-toggle svg:last-child {
-  flex: 0 0 auto;
-  transition: transform 160ms ease;
-}
-
-.topics-toggle svg:last-child.rotated {
-  transform: rotate(180deg);
-}
-
-.topics-track {
-  height: 4px;
-  background: var(--line);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.topics-track i {
-  display: block;
-  height: 100%;
-  background: var(--success);
-  border-radius: 999px;
-  transition: width 260ms ease;
-}
-
-.exam-topics {
-  display: grid;
-  gap: 5px;
-  padding: 8px;
+.exam-detail-description {
+  margin: 0;
+  padding: 14px 15px;
+  color: var(--text);
   background: var(--surface-soft);
   border: 1px solid var(--line);
-  border-radius: 11px;
-}
-
-.topic-list {
-  display: grid;
-  gap: 3px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.topic-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 3px 2px;
-  border-radius: 7px;
-}
-
-.topic-check {
-  width: 15px;
-  height: 15px;
-  margin-top: 1px;
-  border-radius: 5px;
-}
-
-.topic-title {
-  min-width: 0;
-  flex: 1;
+  border-radius: 14px;
+  font-size: 0.8125rem;
+  line-height: 1.95;
   overflow-wrap: anywhere;
-  font-size: 0.75rem;
-  line-height: 1.55;
+  white-space: pre-wrap;
 }
 
-.topic-item.done .topic-title {
-  color: var(--text-soft);
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-}
-
-.topic-delete {
-  width: 18px;
-  height: 18px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
+.exam-detail-empty {
+  margin: 0;
+  padding: 18px 15px;
   color: var(--muted);
-  background: transparent;
-  border-radius: 6px;
-}
-
-.topic-delete:hover {
-  color: var(--danger);
-  background: var(--danger-soft);
-}
-
-.past-topics {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  background: var(--surface-soft);
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+  font-size: 0.75rem;
+  line-height: 1.85;
+  text-align: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3959,8 +3919,7 @@ body.plan-dragging * {
     animation: none;
   }
 
-  .date-trigger-chevron,
-  .topics-toggle svg:last-child {
+  .date-trigger-chevron {
     transition: none;
   }
 }

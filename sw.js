@@ -1,14 +1,20 @@
 /* Offline-first service worker for Taghvim.
    The production build injects the app version and every built local asset. */
-const LP_APP_VERSION = '1.4.0';
+const LP_APP_VERSION = '1.5.0';
 const CACHE_PREFIX = 'taghvim-v';
-const CACHE_NAME = 'taghvim-v1.4.0-18d315a0ecf7';
+const CACHE_NAME = 'taghvim-v1.5.0-5ae6aaefc222';
 const PRECACHE_ASSETS = [
-  "assets/index-BRuEvUUk.css?v=1.4.0",
-  "assets/index-gvNMUTb-.js?v=1.4.0",
-  "css/offline.css?v=1.4.0",
-  "icon.svg?v=1.4.0",
-  "js/offline.js?v=1.4.0"
+  "assets/icons-BiyEBzZn.js?v=1.5.0",
+  "assets/index-BvTzJeoA.js?v=1.5.0",
+  "assets/index-_aBfXARR.css?v=1.5.0",
+  "assets/react-vendor-B0ueKvDo.js?v=1.5.0",
+  "assets/rolldown-runtime-Dl_DZoUm.js?v=1.5.0",
+  "assets/vazirmatn-arabic-wght-normal-Cafbb7Zc.woff2?v=1.5.0",
+  "assets/vazirmatn-latin-ext-wght-normal-tDTa1Fj6.woff2?v=1.5.0",
+  "assets/vazirmatn-latin-wght-normal-BFexNX-K.woff2?v=1.5.0",
+  "css/offline.css?v=1.5.0",
+  "icon.svg?v=1.5.0",
+  "js/offline.js?v=1.5.0"
 ];
 const APP_SCOPE = self.registration.scope;
 const APP_ORIGIN = new URL(APP_SCOPE).origin;

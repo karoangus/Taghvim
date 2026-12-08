@@ -1,5 +1,6 @@
 import React, { Component, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/vazirmatn';
 import {
   AlertTriangle,
   ArrowDown,
@@ -1232,13 +1233,16 @@ function App() {
     };
   }, []);
 
-  /* Keep "today", remaining days and the exam alerts fresh without a heavy timer. */
+  /* Keep date-sensitive labels fresh while avoiding background wakeups. */
   useEffect(() => {
-    const tick = () => setNow((current) => {
-      const next = new Date();
-      return Math.floor(next.getTime() / 60000) === Math.floor(current.getTime() / 60000) ? current : next;
-    });
-    const timer = setInterval(tick, 30000);
+    const tick = () => {
+      if (document.hidden) return;
+      setNow((current) => {
+        const next = new Date();
+        return Math.floor(next.getTime() / 60000) === Math.floor(current.getTime() / 60000) ? current : next;
+      });
+    };
+    const timer = setInterval(tick, 60000);
     document.addEventListener('visibilitychange', tick);
     window.addEventListener('focus', tick);
     return () => {
@@ -1318,6 +1322,12 @@ function App() {
     () => plans.filter((plan) => matchesQuery(plan.title, plan.description, ...plan.tasks.map((task) => task.title))),
     [plans, matchesQuery],
   );
+  const plansByDay = useMemo(() => {
+    const grouped = Array.from({ length: 7 }, () => []);
+    for (const plan of visiblePlans) grouped[Number(plan.day)].push(plan);
+    for (const dayPlans of grouped) dayPlans.sort((a, b) => compareDisplayOrder(a, b, thisWeek));
+    return grouped;
+  }, [visiblePlans, thisWeek]);
 
   /* Exams inside their difficulty window come first (the most alarming on top),
      then the rest by date. */
@@ -1541,10 +1551,29 @@ function App() {
       }
       const cards = [...zone.querySelectorAll('[data-plan-id]')]
         .filter((card) => card.dataset.planId !== dragRef.current.id);
+      const boxes = cards.map((card) => card.getBoundingClientRect());
+      const isMultiColumn = boxes.length > 1
+        && boxes[0].width > 0
+        && Math.abs(boxes[0].top - boxes[1].top) < 2;
+      const isRtl = getComputedStyle(zone).direction === 'rtl';
       let index = cards.length;
-      for (let position = 0; position < cards.length; position += 1) {
-        const box = cards[position].getBoundingClientRect();
-        if (event.clientY < box.top + (box.height / 2)) {
+      for (let position = 0; position < boxes.length; position += 1) {
+        const box = boxes[position];
+        if (event.clientY < box.top) {
+          index = position;
+          break;
+        }
+        if (isMultiColumn && event.clientY <= box.bottom) {
+          const beforeCard = isRtl
+            ? event.clientX > box.left + (box.width / 2)
+            : event.clientX < box.left + (box.width / 2);
+          if (beforeCard) {
+            index = position;
+            break;
+          }
+          continue;
+        }
+        if (!isMultiColumn && event.clientY < box.top + (box.height / 2)) {
           index = position;
           break;
         }
@@ -2021,7 +2050,7 @@ function App() {
 
             <div className="mobile-day-picker" aria-label={t('week.dayPicker')}>
               {week.map((day) => {
-                const count = visiblePlans.filter((plan) => Number(plan.day) === day.index).length;
+                const count = plansByDay[day.index].length;
                 return (
                   <button
                     key={day.name}
@@ -2041,9 +2070,7 @@ function App() {
 
             <div className="week-grid">
               {week.map((day) => {
-                const dayPlans = visiblePlans
-                  .filter((plan) => Number(plan.day) === day.index)
-                  .sort((a, b) => compareDisplayOrder(a, b, thisWeek));
+                const dayPlans = plansByDay[day.index];
                 /* Where the dragged card would land: `index` counts the *other* cards. */
                 const draggedPosition = drag ? dayPlans.findIndex((plan) => plan.id === drag.id) : -1;
                 const showDrop = Boolean(drag) && drag.day === day.index && !(draggedPosition >= 0 && drag.index === draggedPosition);

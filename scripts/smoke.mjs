@@ -12,7 +12,7 @@
      9. moving plans up/down inside their day (order persists, done plans stay last)
    Run: npm run build && node scripts/smoke.mjs
 */
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { JSDOM } from 'jsdom';
@@ -20,7 +20,9 @@ import { JSDOM } from 'jsdom';
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const APP_VERSION = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8')).version;
 const PAGE_URL = 'https://karoangus.github.io/Taghvim/'; // simulate GitHub Pages sub-path
-const bundleFile = readdirSync(join(rootDir, 'assets')).find((f) => f.endsWith('.js'));
+const productionHtml = readFileSync(join(rootDir, 'index.html'), 'utf8');
+const bundleFile = productionHtml.match(/<script[^>]+src=["']\.\/assets\/([^"'?]+\.js)(?:\?[^"']*)?["']/i)?.[1];
+const stylesheetFile = productionHtml.match(/<link[^>]+href=["']\.\/assets\/([^"'?]+\.css)(?:\?[^"']*)?["']/i)?.[1];
 
 let failures = 0;
 const ok = (cond, label) => {
@@ -91,6 +93,19 @@ const toPersianDigits = (value) => String(value).replace(/\d/g, (d) => '۰۱۲۳
 const jalaliOf = (iso) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   year: 'numeric', month: 'long', day: 'numeric',
 }).format(new Date(`${iso}T12:00:00`));
+
+/* ---------- 0. production assets ---------- */
+console.log('\nScenario 0: production assets and bundled typography');
+ok(Boolean(bundleFile), 'index.html points to the real app entry chunk');
+ok(Boolean(stylesheetFile), 'index.html points to the generated stylesheet');
+const productionCss = stylesheetFile ? readFileSync(join(rootDir, 'assets', stylesheetFile), 'utf8') : '';
+ok(productionCss.includes('Vazirmatn Variable'), 'Vazirmatn is the application font');
+ok(/@font-face[^}]+font-display:swap/s.test(productionCss), 'the bundled font uses a non-blocking font-display strategy');
+ok(!/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(productionCss), 'typography has no remote Google Fonts dependency');
+ok((productionCss.match(/\.woff2/g) || []).length >= 3, 'Persian, Latin and extended-Latin font subsets are bundled locally');
+ok(productionCss.includes('--page-max:1480px'), 'large screens use a controlled content width');
+ok(/@media\s*\((?:max-width:\s*1279px|width<=1279px)\)/.test(productionCss), 'small laptops switch to the spacious selected-day layout');
+ok(/@media\s*\((?:min-width:\s*1280px|width>=1280px)\)/.test(productionCss), 'desktop uses the readable weekly agenda layout');
 
 /* ---------- 1. fresh device ---------- */
 console.log('\nScenario 1: fresh device');

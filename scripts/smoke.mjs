@@ -106,6 +106,7 @@ ok((productionCss.match(/\.woff2/g) || []).length >= 3, 'Persian, Latin and exte
 ok(productionCss.includes('--page-max:1480px'), 'large screens use a controlled content width');
 ok(/@media\s*\((?:max-width:\s*1279px|width<=1279px)\)/.test(productionCss), 'small laptops switch to the spacious selected-day layout');
 ok(/@media\s*\((?:min-width:\s*1280px|width>=1280px)\)/.test(productionCss), 'desktop uses the readable weekly agenda layout');
+ok(/@media\s*\(orientation:\s*landscape\)/.test(productionCss), 'short landscape screens get a compact dedicated layout');
 
 /* ---------- 1. fresh device ---------- */
 console.log('\nScenario 1: fresh device');

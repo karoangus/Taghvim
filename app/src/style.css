@@ -4106,3 +4106,327 @@ body.plan-dragging * {
 [data-reduce-motion="true"] .toast {
   animation: none !important;
 }
+
+/* ---------- short landscape screens (phones and compact browser windows) ---------- */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root {
+    --page-gutter: 12px;
+  }
+
+  .app-shell {
+    padding-bottom: 16px;
+  }
+
+  .app-header {
+    position: sticky;
+    top: 0;
+  }
+
+  .header-inner {
+    width: calc(100% - 24px);
+    min-height: 52px;
+    gap: 12px;
+  }
+
+  .brand {
+    gap: 7px;
+  }
+
+  .logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+  }
+
+  .logo svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .brand-copy b {
+    font-size: 0.9375rem;
+  }
+
+  .brand-copy small,
+  .date-chip {
+    display: none;
+  }
+
+  .top-nav {
+    display: flex;
+    margin-inline: auto;
+    padding: 3px;
+    border-radius: 10px;
+  }
+
+  .top-nav button {
+    min-height: 30px;
+    padding: 5px 9px;
+    gap: 5px;
+    font-size: 0.625rem;
+  }
+
+  .top-nav button svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .header-actions {
+    margin-inline-start: 0;
+  }
+
+  .icon-button {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .icon-button svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  main {
+    width: calc(100% - 24px);
+    padding: 10px 0 24px;
+  }
+
+  .hero {
+    min-height: 146px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(190px, 0.85fr);
+    align-items: center;
+    gap: 16px;
+    padding: 15px 18px;
+    border-radius: 18px;
+  }
+
+  .hero::after {
+    width: 170px;
+    height: 170px;
+    inset: -95px auto auto -55px;
+    border-width: 30px;
+  }
+
+  .hero-kicker {
+    margin-bottom: 4px;
+    font-size: 0.5625rem;
+  }
+
+  .hero h1 {
+    max-width: none;
+    margin-bottom: 4px;
+    font-size: clamp(20px, 2.5vw, 28px);
+    line-height: 1.35;
+  }
+
+  .hero-copy > p {
+    display: -webkit-box;
+    max-width: none;
+    overflow: hidden;
+    font-size: 0.625rem;
+    line-height: 1.65;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .hero-button {
+    min-height: 33px;
+    margin-top: 9px;
+    padding: 6px 11px;
+    font-size: 0.625rem;
+  }
+
+  .hero-button svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .hero-summary {
+    min-height: 102px;
+    margin-top: 0;
+    padding: 7px 2px;
+    border-radius: 14px;
+  }
+
+  .summary-item {
+    gap: 3px;
+    padding: 4px 6px;
+  }
+
+  .summary-item > span {
+    min-height: 22px;
+    font-size: 0.5rem;
+    line-height: 1.5;
+  }
+
+  .summary-item > b {
+    font-size: 1.1875rem;
+  }
+
+  .summary-item > small {
+    font-size: 0.46875rem;
+    line-height: 1.5;
+  }
+
+  .summary-divider {
+    margin: 8px 0;
+  }
+
+  .wide-summary {
+    padding-inline: 8px;
+  }
+
+  .wide-summary > b {
+    font-size: 0.75rem;
+  }
+
+  .wide-summary > small {
+    max-width: 150px;
+  }
+
+  .alert-card {
+    min-height: 52px;
+    margin-top: 10px;
+    padding: 8px 10px;
+  }
+
+  .alert-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .content-section {
+    margin-top: 16px;
+  }
+
+  .section-head {
+    min-height: 42px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .section-head h2 {
+    font-size: 1rem;
+  }
+
+  .head-tools {
+    flex: 0 1 auto;
+    order: initial;
+    width: auto;
+    margin-top: 0;
+    gap: 8px;
+  }
+
+  .search-box {
+    flex: 0 1 180px;
+    min-width: 120px;
+    height: 34px;
+  }
+
+  .week-progress {
+    flex: 0 0 110px;
+    width: 110px;
+  }
+
+  .exam-section-head .desktop-add {
+    min-height: 34px;
+    display: inline-flex;
+    padding: 6px 10px;
+    font-size: 0.625rem;
+  }
+
+  .mobile-day-picker {
+    gap: 5px;
+    margin-bottom: 8px;
+    padding: 4px;
+    border-radius: 12px;
+  }
+
+  .mobile-day-picker button {
+    min-height: 42px;
+    height: 42px;
+    gap: 1px;
+    border-radius: 8px;
+  }
+
+  .mobile-day-picker button span {
+    font-size: 0.46875rem;
+  }
+
+  .mobile-day-picker button b {
+    font-size: 0.625rem;
+  }
+
+  .day-column,
+  .day-column.mobile-selected {
+    min-height: 220px;
+  }
+
+  .day-head {
+    min-height: 58px;
+    padding: 9px 12px;
+  }
+
+  .plan-list {
+    gap: 8px;
+    padding: 9px;
+  }
+
+  .plan-card {
+    padding: 10px 10px 10px 13px;
+  }
+
+  .plan-card p {
+    -webkit-line-clamp: 2;
+  }
+
+  .bottom-nav {
+    display: none;
+  }
+
+  .toast {
+    bottom: 12px;
+  }
+
+  .overlay {
+    align-items: center;
+    padding: 10px;
+  }
+
+  .modal,
+  .settings-modal {
+    width: min(100%, 560px);
+    max-height: calc(100vh - 20px);
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    animation-name: modal-in;
+  }
+
+  .modal::before {
+    display: none;
+  }
+
+  .modal-head {
+    margin-bottom: 14px;
+  }
+
+  .modal-head h2 {
+    font-size: 1.0625rem;
+  }
+
+  .field {
+    margin-top: 10px;
+  }
+
+  .field textarea {
+    height: 72px;
+  }
+
+  .modal-actions {
+    margin-top: 16px;
+  }
+}

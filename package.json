@@ -1,6 +1,6 @@
 {
   "name": "taghvim",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,5 +17,8 @@
     "react": "latest",
     "react-dom": "latest",
     "vite": "latest"
+  },
+  "dependencies": {
+    "@fontsource-variable/vazirmatn": "^5.3.1"
   }
 }

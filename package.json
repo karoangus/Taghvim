@@ -1,24 +1,95 @@
 {
   "name": "taghvim",
+  "productName": "Taghvim",
   "version": "1.6.0",
+  "description": "تقویم — برنامه‌ریزی هفتگی و مدیریت امتحان‌ها",
+  "author": "karoangus",
   "private": true,
   "type": "module",
+  "main": "electron/main.js",
   "scripts": {
     "dev": "vite app --host 0.0.0.0",
-    "clean:build": "rm -rf assets sw.js manifest.json manifest.webmanifest icon.svg index.html offline.html app-version.json css js audio sound sounds icons",
+    "clean:build": "node scripts/clean-build.mjs",
     "build": "npm run clean:build && vite build app && node scripts/prepare-offline.mjs",
     "preview": "vite preview app --host 0.0.0.0",
-    "test": "npm run build && node scripts/smoke.mjs && node scripts/offline.mjs && node scripts/offline-ui.mjs"
+    "test": "npm run build && node scripts/smoke.mjs && node scripts/offline.mjs && node scripts/offline-ui.mjs && npm run check:desktop",
+    "check:desktop": "node --check electron/main.js && node --check electron/preload.js && node --check electron/server.js && node --check electron/update.js && node --check electron/version.js && node --check app/public/js/shell-update.js && node --check scripts/bump-version.mjs && node --check scripts/release-check.mjs && node --check scripts/clean-build.mjs && node --test scripts/electron.test.mjs",
+    "bump-version": "node scripts/bump-version.mjs",
+    "desktop:dev": "npm run build && electron .",
+    "desktop:dir": "npm run build && electron-builder --win --x64 --dir --publish never",
+    "desktop:build": "npm run build && electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "latest",
+    "electron": "39.8.10",
+    "electron-builder": "26.18.0",
     "jsdom": "^30.1.1",
     "lucide-react": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "vite": "latest"
+    "vite": "latest",
+    "yaml": "2.9.1"
   },
   "dependencies": {
-    "@fontsource-variable/vazirmatn": "^5.3.1"
+    "@fontsource-variable/vazirmatn": "^5.3.1",
+    "electron-updater": "6.8.11"
+  },
+  "build": {
+    "appId": "com.karoangus.taghvim",
+    "productName": "Taghvim",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "electron"
+    },
+    "files": [
+      "package.json",
+      "electron/**/*",
+      "index.html",
+      "offline.html",
+      "sw.js",
+      "manifest.json",
+      "manifest.webmanifest",
+      "app-version.json",
+      "update-manifest.json",
+      "icon.svg",
+      "assets/**/*",
+      "css/**/*",
+      "js/**/*",
+      "audio/**/*",
+      "sound/**/*",
+      "sounds/**/*",
+      "icons/**/*",
+      "*.{mp3,m4a,wav,ogg,opus,aac,flac}"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "electron/icon.ico",
+      "artifactName": "Taghvim-${version}-setup.${ext}",
+      "verifyUpdateCodeSignature": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Taghvim"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "karoangus",
+      "repo": "Taghvim",
+      "releaseType": "release"
+    }
   }
 }

@@ -1,0 +1,130 @@
+name: Build Windows Releases
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild and replace assets even if this version is already published
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-releases
+  cancel-in-progress: false
+
+jobs:
+  check-release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+      should_build: ${{ steps.release.outputs.should_build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Compare package version with published releases
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force == true }}
+        run: node scripts/release-check.mjs
+
+  test:
+    needs: check-release
+    if: needs.check-release.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies without downloading Electron for tests
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci
+      - name: Run all tests and syntax checks
+        run: npm test
+
+  build-windows:
+    needs: [check-release, test]
+    if: needs.check-release.outputs.should_build == 'true'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build Windows NSIS installer and blockmap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run desktop:build
+      - name: Verify installer, blockmap and updater metadata
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.check-release.outputs.version }}
+        run: |
+          $exe = "dist/Taghvim-$env:VERSION-setup.exe"
+          foreach ($file in @($exe, "$exe.blockmap", "dist/latest.yml")) {
+            if (!(Test-Path $file) -or (Get-Item $file).Length -eq 0) { throw "Missing artifact: $file" }
+          }
+          Get-Item $exe, "$exe.blockmap", "dist/latest.yml"
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          if-no-files-found: error
+          path: |
+            dist/Taghvim-${{ needs.check-release.outputs.version }}-setup.exe
+            dist/Taghvim-${{ needs.check-release.outputs.version }}-setup.exe.blockmap
+            dist/latest.yml
+
+  publish:
+    needs: [check-release, build-windows]
+    if: needs.check-release.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: dist
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check-release.outputs.version }}
+          TAG: ${{ needs.check-release.outputs.tag }}
+          FORCE: ${{ inputs.force == true }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe="dist/Taghvim-${VERSION}-setup.exe"
+          blockmap="${exe}.blockmap"
+          metadata="dist/latest.yml"
+          test -s "$exe" && test -s "$blockmap" && test -s "$metadata"
+          notes=$(node -p "JSON.parse(require('node:fs').readFileSync('update-manifest.json', 'utf8')).notes || 'Taghvim Windows release'")
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/taghvim-release-state"; then
+            draft=$(cat "$RUNNER_TEMP/taghvim-release-state")
+            if [ "$draft" = "false" ] && [ "$FORCE" != "true" ]; then
+              echo "Release $TAG is already published; skipping duplicate upload."
+              exit 0
+            fi
+            gh release upload "$TAG" "$exe" "$blockmap" "$metadata" --clobber
+            if [ "$draft" = "true" ]; then gh release edit "$TAG" --draft=false; fi
+          else
+            gh release create "$TAG" "$exe" "$blockmap" "$metadata" --title "Taghvim $VERSION" --notes "$notes" --target "$GITHUB_SHA"
+          fi

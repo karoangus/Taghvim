@@ -2,7 +2,7 @@
    The production build injects the app version and every built local asset. */
 const LP_APP_VERSION = '1.6.0';
 const CACHE_PREFIX = 'taghvim-v';
-const CACHE_NAME = 'taghvim-v1.6.0-d3677ae327f9';
+const CACHE_NAME = 'taghvim-v1.6.0-99b4dc280350';
 const PRECACHE_ASSETS = [
   "assets/icons-DKEj6LiE.js?v=1.6.0",
   "assets/index-DfZrvbqI.js?v=1.6.0",
@@ -14,7 +14,8 @@ const PRECACHE_ASSETS = [
   "assets/vazirmatn-latin-wght-normal-BFexNX-K.woff2?v=1.6.0",
   "css/offline.css?v=1.6.0",
   "icon.svg?v=1.6.0",
-  "js/offline.js?v=1.6.0"
+  "js/offline.js?v=1.6.0",
+  "js/shell-update.js?v=1.6.0"
 ];
 const APP_SCOPE = self.registration.scope;
 const APP_ORIGIN = new URL(APP_SCOPE).origin;

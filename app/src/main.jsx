@@ -21,6 +21,7 @@ import {
   Keyboard,
   Languages,
   Monitor,
+  MoveVertical,
   Zap,
   Moon,
   MoreHorizontal,
@@ -975,6 +976,7 @@ function SettingsPanel({
             <li><kbd>{format.digits(1)}</kbd> <kbd>{format.digits(2)}</kbd><span>{t('settings.shortcut.tabs')}</span></li>
             <li><kbd>Esc</kbd><span>{t('settings.shortcut.close')}</span></li>
             <li><kbd className="kbd-icon"><GripVertical size={11} /></kbd><span>{t('settings.shortcut.drag')}</span></li>
+            <li><kbd className="kbd-icon"><MoveVertical size={11} /></kbd><span>{t('settings.shortcut.scroll')}</span></li>
           </ul>
         </div>
 
@@ -1158,6 +1160,105 @@ function EmptyState({ type, onAdd, searching, t }) {
       <button className="text-button" onClick={onAdd}><Plus size={16} />{isExam ? t('exams.firstExam') : t('empty.addPlan')}</button>
     </div>
   );
+}
+
+/* ---------- grab-to-scroll: hold a mouse button and drag, like a touchscreen ----------
+   Pressing and moving a little stays a click; moving past the threshold turns the
+   press into a scroll-drag of whatever is under the pointer (the page, or the
+   dialog/content box that actually scrolls). Two exclusions keep this from ever
+   being mistaken for the other gestures in the app:
+     - the plan drag handle is reserved for drag & drop (checked again against the
+       live plan-drag state while moving, so the two gestures cancel each other), and
+     - form fields keep native caret/text behaviour, including their own scrolling.
+   The click that follows a scroll-drag release is swallowed once, so releasing
+   over a button/card never also activates it. Touch is untouched: it scrolls natively. */
+const GRAB_SCROLL_THRESHOLD = 6; // px of movement before a press becomes a scroll-drag
+
+function freshGrabScroll() {
+  return {
+    tracked: false,
+    active: false,
+    pointerId: null,
+    button: -1,
+    origin: null,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    axis: null, // locked per gesture: 'x' or 'y'
+    chain: [],
+  };
+}
+
+const grabScrollSamePointer = (state, event) => (
+  state.pointerId == null || event.pointerId == null || state.pointerId === event.pointerId
+);
+
+function grabScrollExcluded(target) {
+  if (!target || typeof target.closest !== 'function') return true;
+  /* The plan drag handle is for drag & drop only — scrolling must never steal it.
+     (While search filters the list the handle is disabled, so it may scroll.) */
+  const handle = target.closest('.drag-handle');
+  if (handle && !handle.disabled) return true;
+  /* Backdrop presses close dialogs on mousedown; starting a scroll there keeps that behaviour. */
+  if (target.classList?.contains?.('overlay')) return true;
+  /* Text fields, selects and native-draggable content keep their native behaviour. */
+  return Boolean(target.closest('input, textarea, select, [contenteditable], [draggable="true"]'));
+}
+
+/* Scrollers under the press origin, innermost first, then the page itself as the
+   outermost fallback. Elements whose content is merely clipped (overflow:hidden)
+   are not scroll containers and must not trap the gesture. While a dialog locks
+   background scrolling (body overflow:hidden) the page is left out entirely. */
+function collectScrollChain(origin) {
+  const chain = [];
+  let node = origin;
+  while (node && node !== document.body) {
+    if (node.nodeType === 1) {
+      const canY = node.scrollHeight > node.clientHeight + 1;
+      const canX = node.scrollWidth > node.clientWidth + 1;
+      if (canX || canY) {
+        let overflowX = '';
+        let overflowY = '';
+        try {
+          const style = getComputedStyle(node);
+          overflowX = style.overflowX || '';
+          overflowY = style.overflowY || '';
+        } catch { /* no computed style available — geometry alone decides */ }
+        const item = {
+          el: node,
+          canY: canY && (!overflowY || overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay'),
+          canX: canX && (!overflowX || overflowX === 'auto' || overflowX === 'scroll' || overflowX === 'overlay'),
+        };
+        if (item.canX || item.canY) chain.push(item);
+      }
+    }
+    node = node.parentElement;
+  }
+  if (document.body.style.overflow !== 'hidden') {
+    const scroller = document.scrollingElement || document.documentElement;
+    if (scroller && !chain.some((item) => item.el === scroller)) {
+      const canY = scroller.scrollHeight > scroller.clientHeight + 1;
+      const canX = scroller.scrollWidth > scroller.clientWidth + 1;
+      if (canX || canY) chain.push({ el: scroller, canX, canY });
+    }
+  }
+  return chain;
+}
+
+/* Moves the chain by one pointer delta. The browser clamps each scroll position,
+   so reading back the actual change tells us how much of the delta was consumed;
+   the rest is handed to the next scroller out (nested-scroll chaining). */
+function applyGrabScrollDelta(chain, axis, pointerDelta) {
+  let remaining = pointerDelta;
+  for (const item of chain) {
+    if (!remaining) break;
+    if (axis === 'y' ? !item.canY : !item.canX) continue;
+    const property = axis === 'y' ? 'scrollTop' : 'scrollLeft';
+    const before = item.el[property];
+    item.el[property] = before - remaining;
+    remaining += item.el[property] - before;
+  }
 }
 
 function App() {
@@ -1521,11 +1622,17 @@ function App() {
   /* ---------- drag & drop: reorder inside a day, and move between days ---------- */
   const [drag, setDrag] = useState(null); // { id, day, index } — where the card would land
   const dragRef = useRef({ id: null, active: false, target: null, startX: 0, startY: 0 });
+  /* Grab-to-scroll state lives next to the plan-drag state so each gesture can
+     see (and cancel) the other. suppressGrabClickRef holds the timestamp of the
+     one click to swallow after a scroll-drag release. */
+  const grabScrollRef = useRef(freshGrabScroll());
+  const suppressGrabClickRef = useRef(0);
   const plansRef = useRef(plans);
   plansRef.current = plans;
 
   const beginDrag = useCallback((event, plan) => {
     if (needle || dragRef.current.id) return; // reordering a filtered list makes no sense
+    if (grabScrollRef.current.tracked) return; // a grab-scroll gesture already owns this pointer
     if (typeof event.button === 'number' && event.button > 0) return;
     dragRef.current = {
       id: plan.id,
@@ -1590,6 +1697,12 @@ function App() {
     const onMove = (event) => {
       const state = dragRef.current;
       if (!state.id) return;
+      /* If the same press already turned into a grab-scroll, the plan drag is
+         cancelled outright — scrolling must never drop (or move) a plan. */
+      if (grabScrollRef.current.active) {
+        clearDrag();
+        return;
+      }
       if (!state.active) {
         if (Math.abs(event.clientX - state.startX) < 6 && Math.abs(event.clientY - state.startY) < 6) return;
         state.active = true;
@@ -1649,6 +1762,157 @@ function App() {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [notify, t, thisWeek]);
+
+  /* ---------- grab-to-scroll effect (see the helpers above App) ---------- */
+  useEffect(() => {
+    const clearGrabScroll = (suppressClick) => {
+      const state = grabScrollRef.current;
+      if (!state.tracked) return;
+      grabScrollRef.current = freshGrabScroll();
+      document.body.classList.remove('grab-scrolling');
+      document.documentElement.classList.remove('grab-scrolling');
+      /* Only a primary-button release is followed by a click event; swallowing
+         after a right-button drag would eat the user's next real click. */
+      if (suppressClick && state.active && state.button === 0) {
+        suppressGrabClickRef.current = Date.now();
+      }
+    };
+
+    const onPointerDown = (event) => {
+      if (grabScrollRef.current.active) return; // one scroll gesture at a time
+      if (event.button !== 0 && event.button !== 2) return;
+      if (event.pointerType === 'touch') return; // touch already scrolls natively
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (dragRef.current.id) return; // the plan drag handle owns this press
+      if (grabScrollExcluded(event.target)) return;
+      /* A still-pending press from a lost pointerup (e.g. a native scrollbar
+         drag) is simply replaced, so it can never block later gestures. */
+      suppressGrabClickRef.current = 0;
+      grabScrollRef.current = {
+        ...freshGrabScroll(),
+        tracked: true,
+        pointerId: event.pointerId ?? null,
+        button: event.button,
+        origin: event.target,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastY: event.clientY,
+      };
+    };
+
+    const onPointerMove = (event) => {
+      const state = grabScrollRef.current;
+      if (!state.tracked || !grabScrollSamePointer(state, event)) return;
+      /* The plan drag activated first on this same press: stand down silently. */
+      if (dragRef.current.active) {
+        clearGrabScroll(false);
+        return;
+      }
+      if (!state.active) {
+        const totalX = event.clientX - state.startX;
+        const totalY = event.clientY - state.startY;
+        if (Math.hypot(totalX, totalY) < GRAB_SCROLL_THRESHOLD) {
+          state.lastX = event.clientX;
+          state.lastY = event.clientY;
+          return;
+        }
+        state.active = true;
+        state.chain = collectScrollChain(state.origin);
+        const canY = state.chain.some((item) => item.canY);
+        const canX = state.chain.some((item) => item.canX);
+        /* Lock to one axis for the whole gesture (dominant direction wins) so a
+           mostly-vertical drag can never scroll sideways by accident. */
+        state.axis = canY && canX
+          ? (Math.abs(totalY) >= Math.abs(totalX) ? 'y' : 'x')
+          : (canY ? 'y' : canX ? 'x' : null);
+        state.lastX = event.clientX;
+        state.lastY = event.clientY;
+        document.body.classList.add('grab-scrolling');
+        document.documentElement.classList.add('grab-scrolling');
+        try { window.getSelection?.()?.removeAllRanges?.(); } catch { /* ignore */ }
+        setMenu(null);
+        return;
+      }
+      if (event.cancelable) event.preventDefault();
+      const deltaX = event.clientX - state.lastX;
+      const deltaY = event.clientY - state.lastY;
+      state.lastX = event.clientX;
+      state.lastY = event.clientY;
+      if (state.axis === 'y' && deltaY) applyGrabScrollDelta(state.chain, 'y', deltaY);
+      else if (state.axis === 'x' && deltaX) applyGrabScrollDelta(state.chain, 'x', deltaX);
+    };
+
+    const onPointerEnd = (event) => {
+      const state = grabScrollRef.current;
+      if (!state.tracked || !grabScrollSamePointer(state, event)) return;
+      /* A mouse shares one pointerId across buttons: releasing a *different*
+         button than the one that started the gesture must not end it. */
+      if (typeof event.button === 'number' && event.button !== state.button) return;
+      clearGrabScroll(true);
+    };
+    /* pointercancel / window blur / Escape abort the gesture with no click to
+       swallow — the browser will not deliver one for them. */
+    const onPointerCancel = () => clearGrabScroll(false);
+    const onBlur = () => clearGrabScroll(false);
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') clearGrabScroll(false);
+    };
+
+    const onContextMenu = (event) => {
+      /* A right-button press on scrollable ground is a scroll gesture, not a menu
+         request (some browsers fire contextmenu before any movement). Right-clicks
+         on inputs and on the drag handle never start tracking, so their menus work. */
+      const state = grabScrollRef.current;
+      if (state.tracked && state.button === 2) event.preventDefault();
+    };
+
+    const onClickCapture = (event) => {
+      const at = suppressGrabClickRef.current;
+      if (!at) return;
+      suppressGrabClickRef.current = 0;
+      if (Date.now() - at > 600) return; // stale: a much later real click must work
+      /* The press turned into a scroll-drag, so its release must not also fire
+         the button or card underneath the pointer. Swallow exactly this click. */
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation?.();
+    };
+
+    /* Native HTML5 drags and text selection would fight the scroll gesture. */
+    const onNativeDragStart = (event) => {
+      if (grabScrollRef.current.tracked) event.preventDefault();
+    };
+    const onSelectStart = (event) => {
+      if (grabScrollRef.current.active) event.preventDefault();
+    };
+
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('contextmenu', onContextMenu, true);
+    window.addEventListener('click', onClickCapture, true);
+    window.addEventListener('dragstart', onNativeDragStart, true);
+    window.addEventListener('selectstart', onSelectStart, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove, { passive: false });
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('contextmenu', onContextMenu, true);
+      window.removeEventListener('click', onClickCapture, true);
+      window.removeEventListener('dragstart', onNativeDragStart, true);
+      window.removeEventListener('selectstart', onSelectStart, true);
+      document.body.classList.remove('grab-scrolling');
+      document.documentElement.classList.remove('grab-scrolling');
+      grabScrollRef.current = freshGrabScroll();
+    };
+  }, []);
 
   /* Keyboard shortcuts — ignored while typing or when a dialog is open. */
   useEffect(() => {

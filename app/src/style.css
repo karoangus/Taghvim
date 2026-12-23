@@ -3950,6 +3950,23 @@ body.plan-dragging * {
   cursor: grabbing !important;
 }
 
+/* Grab-to-scroll (hold a mouse button and drag). The page normally scrolls
+   smoothly, which would lag the gesture and corrupt its delta math — while a
+   grab-scroll is in progress every scroller must move instantly, 1:1. */
+html.grab-scrolling {
+  scroll-behavior: auto !important;
+}
+
+body.grab-scrolling {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
+body.grab-scrolling * {
+  cursor: grabbing !important;
+}
+
 .plan-card.dragging {
   opacity: 0.45;
   border-style: dashed;

@@ -10,6 +10,7 @@
      7. search / filtering
      8. keyboard shortcuts + saved font scale
      9. moving plans up/down inside their day (order persists, done plans stay last)
+    15. grab-to-scroll: hold-and-drag scrolling that never steals clicks or plan drag & drop
    Run: npm run build && node scripts/smoke.mjs
 */
 import { readFileSync } from 'node:fs';
@@ -735,6 +736,138 @@ type(w, w.document.querySelector('.search-box input'), 'دوم');
 await tick();
 ok(cardOf(w, 2, 'دوم').querySelector('.drag-handle').disabled === true,
   'the drag handle is disabled while the list is filtered by search');
+
+/* ---------- 15. grab-to-scroll (hold a mouse button and drag) ---------- */
+console.log('\nScenario 15: grab-to-scroll (hold-and-drag scrolling)');
+w = await boot({
+  'taghvim-plans': JSON.stringify([
+    { id: 's1', title: 'اسکرول یک', day: 2, time: '08:00' },
+    { id: 's2', title: 'اسکرول دو', day: 2, time: '09:00' },
+  ]),
+  'taghvim-exams': JSON.stringify([{ id: 'se1', name: 'امتحان اسکرول', date: futureIso(9) }]),
+});
+/* jsdom has no layout, so fake a page that is taller than the viewport. */
+const docEl = w.document.documentElement;
+Object.defineProperty(docEl, 'scrollHeight', { value: 2000, configurable: true });
+Object.defineProperty(docEl, 'clientHeight', { value: 200, configurable: true });
+Object.defineProperty(docEl, 'scrollWidth', { value: 200, configurable: true });
+Object.defineProperty(docEl, 'clientWidth', { value: 200, configurable: true });
+const grabPointer = (target, type, x, y, button = 0) => target.dispatchEvent(new w.MouseEvent(type, {
+  bubbles: true, cancelable: true, clientX: x, clientY: y, button,
+}));
+const grabbing = () => w.document.body.classList.contains('grab-scrolling');
+
+/* Holding the left button on a plan card and dragging scrolls the page —
+   it must neither drag the plan nor fire the card's click on release. */
+const scrollCard = cardAnywhere(w, 'اسکرول یک');
+const mainButton = scrollCard.querySelector('.plan-main');
+const orderBeforeScroll = dayTitles(w, 2).join('|');
+grabPointer(mainButton, 'pointerdown', 10, 10);
+grabPointer(w, 'pointermove', 10, 4); // crosses the 6px threshold → scroll-drag starts
+await tick();
+ok(grabbing(), 'holding and dragging turns the press into a scroll-drag');
+ok(!w.document.querySelector('.plan-card.dragging'), 'scrolling from a card does not start dragging the plan');
+grabPointer(w, 'pointermove', 10, -40);
+await tick();
+ok(docEl.scrollTop > 0, `the page scrolled by dragging (${docEl.scrollTop}px)`);
+grabPointer(w, 'pointerup', 10, -40);
+await tick();
+ok(!grabbing(), 'releasing the button ends the scroll-drag');
+ok(dayTitles(w, 2).join('|') === orderBeforeScroll, 'plans did not move during a scroll-drag');
+click(w, mainButton);
+await tick();
+ok(!scrollCard.classList.contains('expanded'), 'the click right after a scroll-drag is swallowed (card not toggled)');
+click(w, mainButton);
+await tick();
+ok(scrollCard.classList.contains('expanded'), 'a normal click still works after a scroll-drag');
+
+/* A press that barely moves stays a click — tiny movement must not be eaten. */
+grabPointer(mainButton, 'pointerdown', 10, 10);
+grabPointer(w, 'pointermove', 11, 12);
+grabPointer(w, 'pointerup', 11, 12);
+await tick();
+ok(!grabbing(), 'a tiny press movement does not become a scroll-drag');
+click(w, mainButton);
+await tick();
+ok(!scrollCard.classList.contains('expanded'), 'the click after a tiny movement still toggles the card');
+
+/* Dragging on an exam card scrolls too, and must not open the exam popup. */
+click(w, findButton(w, 'امتحان‌ها', '.top-nav button'));
+await tick();
+const examCard = query(w, '.exam-card')[0];
+const beforeExamScroll = docEl.scrollTop;
+grabPointer(examCard, 'pointerdown', 20, 20);
+grabPointer(w, 'pointermove', 20, 10);
+grabPointer(w, 'pointermove', 20, -30);
+grabPointer(w, 'pointerup', 20, -30);
+await tick();
+ok(docEl.scrollTop > beforeExamScroll, 'exam cards scroll by dragging them');
+click(w, examCard);
+await tick();
+ok(!w.document.querySelector('.exam-detail-modal'), 'scroll-dragging an exam card does not open its details');
+
+/* Text fields are excluded: dragging inside one keeps native text behaviour. */
+const searchInput = w.document.querySelector('.search-box input');
+grabPointer(searchInput, 'pointerdown', 5, 5);
+grabPointer(w, 'pointermove', 5, -50);
+await tick();
+ok(!grabbing(), 'dragging inside a text field does not start grab-scroll');
+grabPointer(w, 'pointerup', 5, -50);
+await tick();
+
+/* The right button works too, and its context menu is kept out of the way. */
+docEl.scrollTop = 0;
+const headline = w.document.querySelector('.hero h1');
+grabPointer(headline, 'pointerdown', 10, 10, 2);
+const contextMenu = new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+headline.dispatchEvent(contextMenu);
+ok(contextMenu.defaultPrevented === true, 'a right-button hold suppresses the browser context menu');
+grabPointer(w, 'pointermove', 10, 0, 2);
+grabPointer(w, 'pointermove', 10, -50, 2);
+await tick();
+ok(docEl.scrollTop > 0, 'dragging with the right button scrolls as well');
+grabPointer(w, 'pointerup', 10, -50, 2);
+await tick();
+ok(!grabbing(), 'releasing the right button ends the scroll-drag');
+
+/* Inside a dialog the dialog itself scrolls; the locked page behind it must not. */
+click(w, w.document.querySelector('.icon-button'));
+await tick();
+const modalEl = w.document.querySelector('.modal');
+ok(!!modalEl, 'settings dialog opened for the nested-scroll check');
+modalEl.style.overflowY = 'auto';
+Object.defineProperty(modalEl, 'scrollHeight', { value: 900, configurable: true });
+Object.defineProperty(modalEl, 'clientHeight', { value: 100, configurable: true });
+Object.defineProperty(modalEl, 'scrollWidth', { value: 100, configurable: true });
+Object.defineProperty(modalEl, 'clientWidth', { value: 100, configurable: true });
+const pageScrollBeforeModal = docEl.scrollTop;
+const panelTitle = modalEl.querySelector('h2');
+grabPointer(panelTitle, 'pointerdown', 10, 10);
+grabPointer(w, 'pointermove', 10, 0);
+grabPointer(w, 'pointermove', 10, -60);
+await tick();
+ok(modalEl.scrollTop > 0, 'dialogs scroll by dragging inside them');
+ok(docEl.scrollTop === pageScrollBeforeModal, 'the locked page behind a dialog does not scroll');
+grabPointer(w, 'pointerup', 10, -60);
+await tick();
+click(w, panelTitle); // the swallowed release-click
+await tick();
+click(w, modalEl.querySelector('.close-button'));
+await tick();
+ok(!w.document.querySelector('.modal'), 'settings still close normally after a scroll-drag');
+
+/* The drag handle remains reserved for plans: it drags the plan, not the page. */
+click(w, findButton(w, 'هفته من', '.top-nav button'));
+await tick();
+const scrollDayList = columns(w)[2].querySelector('.plan-list');
+grabPointer(handleOf(w, 'اسکرول یک'), 'pointerdown', 0, 0);
+grabPointer(scrollDayList, 'pointermove', 30, 50);
+await tick();
+ok(w.document.body.classList.contains('plan-dragging') && !grabbing(),
+  'the drag handle still drags plans, not the page');
+grabPointer(w, 'pointerup', 30, 50);
+await tick();
+ok(dayTitles(w, 2).join('|') === 'اسکرول دو|اسکرول یک', 'plan still lands where it was dropped');
 
 console.log(failures ? `\n❌ ${failures} check(s) FAILED` : '\n✅ ALL CHECKS PASSED — app boots and works');
 process.exit(failures ? 1 : 0);
